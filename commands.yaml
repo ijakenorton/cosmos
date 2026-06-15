@@ -1,0 +1,67 @@
+# Wake word that must prefix every command. Everything else is ignored.
+wake_word: computer
+
+# Each command has one or more trigger phrases (matched after the wake word
+# is stripped) and an action:
+#   - key:    sends a key combo via ydotool (modifiers joined with '+')
+#   - launch: starts a program (list of argv)
+#   - shell:  runs a shell command string
+#   - list:   prints all available commands to the terminal
+#
+# Special case (handled directly, not listed below): "computer type <text>"
+# types <text> verbatim into the focused window via ydotool.
+commands:
+  - phrases: ["list commands", "show commands", "what commands"]
+    action: list
+
+  - phrases: ["next window", "switch window", "next"]
+    action: key
+    combo: "super+tab"
+
+  - phrases: ["previous window", "last window"]
+    action: key
+    combo: "super+shift+tab"
+
+  - phrases: ["focus left"]
+    action: key
+    combo: "super+left"
+
+  - phrases: ["focus right"]
+    action: key
+    combo: "super+right"
+
+  - phrases: ["focus up"]
+    action: key
+    combo: "super+up"
+
+  - phrases: ["focus down"]
+    action: key
+    combo: "super+down"
+
+  - phrases: ["workspace down", "next workspace", "workspace next"]
+    action: key
+    combo: "super+ctrl+down"
+
+  - phrases: ["workspace up", "previous workspace", "workspace previous"]
+    action: key
+    combo: "super+ctrl+up"
+
+  - phrases: ["open terminal", "open a terminal"]
+    action: launch
+    command: ["cosmic-term"]
+
+  - phrases: ["open browser", "open the browser"]
+    action: launch
+    command: ["firefox"]
+
+  - phrases: ["show launcher", "launcher", "open launcher"]
+    action: key
+    combo: "super"
+
+  - phrases: ["lock screen", "lock the screen", "lock"]
+    action: shell
+    command: "loginctl lock-session"
+
+  - phrases: ["restart", "restart voice control", "rebuild and restart", "reload"]
+    action: shell
+    command: "/home/jakenorton/personal/voice_control/restart.sh"
