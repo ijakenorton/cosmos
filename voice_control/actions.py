@@ -1,6 +1,17 @@
 """Dispatch matched commands as OS actions via ydotool / subprocess."""
 
+import glob
+import os
 import subprocess
+
+
+def find_nvim_socket():
+    """Return the most recently created nvim socket, or None."""
+    pattern = f"/run/user/{os.getuid()}/nvim.*.0"
+    sockets = glob.glob(pattern)
+    if not sockets:
+        return None
+    return max(sockets, key=os.path.getctime)
 
 
 def execute(command: dict) -> None:
@@ -34,5 +45,11 @@ def execute(command: dict) -> None:
                 subprocess.run(["ydotool", "key", segment["value"]], check=False)
     elif action == "shell":
         subprocess.run(command["command"], shell=True, check=False)
+    elif action == "nvim_send":
+        socket = find_nvim_socket()
+        if socket:
+            subprocess.run(["nvim", "--server", socket, "--remote-send", command["keys"]], check=False)
+        else:
+            print("chisel: no running nvim instance found")
     else:
         raise ValueError(f"Unknown action type: {action!r}")

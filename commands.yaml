@@ -1,67 +1,145 @@
-# Wake word that must prefix every command. Everything else is ignored.
+# Legacy wake word - kept during transition while modal system is being validated.
+# Remove once pilot/cosmos/draft modes are confirmed working.
 wake_word: computer
 
-# Each command has one or more trigger phrases (matched after the wake word
-# is stripped) and an action:
-#   - key:    sends a key combo via ydotool (modifiers joined with '+')
-#   - launch: starts a program (list of argv)
-#   - shell:  runs a shell command string
-#   - list:   prints all available commands to the terminal
-#
-# Special case (handled directly, not listed below): "computer type <text>"
-# types <text> verbatim into the focused window via ydotool.
-commands:
-  - phrases: ["list commands", "show commands", "what commands"]
-    action: list
+# Commands are organised by mode. Say the mode name to activate it, then
+# speak commands without any prefix. Say "stand down" to exit any mode.
+modes:
+  cosmos:
+    commands:
+      - phrases: ["list commands", "show commands", "what commands"]
+        action: list
 
-  - phrases: ["next window", "switch window", "next"]
-    action: key
-    combo: "super+tab"
+      - phrases: ["next window", "switch window", "next"]
+        action: key
+        combo: "super+tab"
 
-  - phrases: ["previous window", "last window"]
-    action: key
-    combo: "super+shift+tab"
+      - phrases: ["previous window", "last window"]
+        action: key
+        combo: "super+shift+tab"
 
-  - phrases: ["focus left"]
-    action: key
-    combo: "super+left"
+      - phrases: ["workspace down", "next workspace", "workspace next"]
+        action: key
+        combo: "super+ctrl+down"
 
-  - phrases: ["focus right"]
-    action: key
-    combo: "super+right"
+      - phrases: ["workspace up", "previous workspace", "workspace previous"]
+        action: key
+        combo: "super+ctrl+up"
 
-  - phrases: ["focus up"]
-    action: key
-    combo: "super+up"
+      - phrases: ["open terminal", "open a terminal"]
+        action: launch
+        command: ["cosmic-term"]
 
-  - phrases: ["focus down"]
-    action: key
-    combo: "super+down"
+      - phrases: ["open browser", "open the browser"]
+        action: key
+        combo: "super+b"
 
-  - phrases: ["workspace down", "next workspace", "workspace next"]
-    action: key
-    combo: "super+ctrl+down"
+      - phrases: ["show launcher", "launcher", "open launcher"]
+        action: key
+        combo: "super"
 
-  - phrases: ["workspace up", "previous workspace", "workspace previous"]
-    action: key
-    combo: "super+ctrl+up"
+      - phrases: ["lock screen", "lock the screen", "lock"]
+        action: shell
+        command: "loginctl lock-session"
 
-  - phrases: ["open terminal", "open a terminal"]
-    action: launch
-    command: ["cosmic-term"]
+      - phrases: ["quit", "close window", "close this window"]
+        action: key
+        combo: "super+q"
 
-  - phrases: ["open browser", "open the browser"]
-    action: launch
-    command: ["firefox"]
+      - phrases: ["restart", "restart voice control", "rebuild and restart", "reload"]
+        action: shell
+        command: "/home/jakenorton/personal/voice_control/restart.sh"
 
-  - phrases: ["show launcher", "launcher", "open launcher"]
-    action: key
-    combo: "super"
+  pilot:
+    commands:
+      - phrases: ["focus left", "go left"]
+        action: key
+        combo: "super+left"
 
-  - phrases: ["lock screen", "lock the screen", "lock"]
-    action: shell
-    command: "loginctl lock-session"
+      - phrases: ["focus right", "go right"]
+        action: key
+        combo: "super+right"
 
-  - phrases: ["restart", "restart voice control", "rebuild and restart", "reload"]
-    action: shell
-    command: "/home/jakenorton/personal/voice_control/restart.sh"
+      - phrases: ["focus up", "go up"]
+        action: key
+        combo: "super+up"
+
+      - phrases: ["focus down", "go down"]
+        action: key
+        combo: "super+down"
+
+  # Neovim editor mode. Voice control sends keystrokes directly to the
+  # most recently opened nvim instance via its RPC socket.
+  # Template commands (go to line N, search for X, open file Y) are
+  # handled in main.py before falling through to these fixed commands.
+  chisel:
+    commands:
+      - phrases: ["save", "save file", "write"]
+        action: nvim_send
+        keys: "<Esc>:w<CR>"
+
+      - phrases: ["go to definition", "definition"]
+        action: nvim_send
+        keys: "<Esc>gd"
+
+      - phrases: ["go back", "jump back"]
+        action: nvim_send
+        keys: "<Esc><C-o>"
+
+      - phrases: ["go forward", "jump forward"]
+        action: nvim_send
+        keys: "<Esc><C-i>"
+
+      - phrases: ["next error", "next diagnostic"]
+        action: nvim_send
+        keys: "<Esc>]d"
+
+      - phrases: ["previous error", "previous diagnostic", "prev error"]
+        action: nvim_send
+        keys: "<Esc>[d"
+
+      - phrases: ["next buffer", "buffer next"]
+        action: nvim_send
+        keys: "<Esc>:bn<CR>"
+
+      - phrases: ["previous buffer", "buffer previous", "last buffer"]
+        action: nvim_send
+        keys: "<Esc>:bp<CR>"
+
+      - phrases: ["split right", "vertical split"]
+        action: nvim_send
+        keys: "<Esc>:vsplit<CR>"
+
+      - phrases: ["split below", "horizontal split"]
+        action: nvim_send
+        keys: "<Esc>:split<CR>"
+
+      - phrases: ["close", "close split", "close buffer"]
+        action: nvim_send
+        keys: "<Esc>:q<CR>"
+
+      - phrases: ["format", "format file", "format buffer"]
+        action: nvim_send
+        keys: "<Esc>:lua vim.lsp.buf.format()<CR>"
+
+      - phrases: ["rename", "rename symbol"]
+        action: nvim_send
+        keys: "<Esc>:lua vim.lsp.buf.rename()<CR>"
+
+      - phrases: ["hover", "show info", "show hover"]
+        action: nvim_send
+        keys: "<Esc>:lua vim.lsp.buf.hover()<CR>"
+
+      # Confirm a picker selection (Telescope, vim.ui.select, etc.) without
+      # pressing Enter manually.
+      - phrases: ["confirm", "open it", "go in", "select that"]
+        action: nvim_send
+        keys: "<CR>"
+
+      # Oil.nvim file browser — opens in current buffer's directory.
+      - phrases: ["file tree", "open tree", "open files", "browse files"]
+        action: nvim_send
+        keys: "<Esc>:Oil<CR>"
+
+      - phrases: ["list commands", "show commands"]
+        action: list
