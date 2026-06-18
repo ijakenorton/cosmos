@@ -26,12 +26,20 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <title>Voice Control Log</title>
 <style>
-  body { background: #1e1e1e; color: #ddd; font-family: monospace; margin: 0; padding: 1em; }
-  #log { white-space: pre-wrap; word-break: break-word; }
-  .status { color: #888; font-size: 0.85em; margin-bottom: 0.5em; }
+  * { box-sizing: border-box; }
+  body {
+    background: #1e1e1e; color: #ddd; font-family: monospace;
+    margin: 0; padding: 0;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  #top-bar {
+    flex-shrink: 0; padding: 0.4em 0.7em;
+    border-bottom: 1px solid #2a2a2a;
+  }
+  .status { color: #888; font-size: 0.85em; margin-bottom: 0.3em; }
   #mode-indicator {
-    position: sticky; top: 0; z-index: 10;
-    padding: 0.35em 0.7em; border-radius: 4px; margin-bottom: 0.5em;
+    display: inline-block;
+    padding: 0.25em 0.6em; border-radius: 4px;
     font-size: 0.9em; font-weight: bold; letter-spacing: 0.05em;
     background: #333; color: #666; border: 1px solid #444;
     transition: background 0.15s, color 0.15s;
@@ -40,41 +48,48 @@ PAGE = """<!DOCTYPE html>
   #mode-indicator.pilot  { background: #1a3d1a; color: #7d7; border-color: #4a904a; }
   #mode-indicator.draft  { background: #3d2e0a; color: #ca8; border-color: #906a20; }
   #mode-indicator.chisel { background: #2d1a3d; color: #b7a; border-color: #7a4a90; }
-  #commands-panel {
-    background: #222; border: 1px solid #333; border-radius: 4px;
-    padding: 0.4em 0.7em; margin-bottom: 0.6em;
-    font-size: 0.78em; display: none;
-    column-count: 2; column-gap: 1.5em;
+  #main {
+    display: flex; flex: 1; overflow: hidden;
   }
-  #commands-panel.active { display: block; }
-  .cmd-row { display: flex; gap: 0.5em; padding: 0.12em 0; break-inside: avoid; }
-  .cmd-phrases { color: #ccc; min-width: 12em; }
-  .cmd-arrow   { color: #555; }
-  .cmd-detail  { color: #888; }
-  .cmd-template { color: #7a9; font-style: italic; column-span: all; }
-  #dictation {
-    position: sticky; top: 2.2em; background: #2d2d2d; border: 1px solid #444;
-    border-radius: 4px; padding: 0.6em; margin-bottom: 0.8em;
-    font-size: 1.3em; white-space: pre-wrap; word-break: break-word;
-    min-height: 1.4em; display: none;
+  #log-panel {
+    flex: 1; overflow-y: auto; padding: 0.6em 0.8em;
+    white-space: pre-wrap; word-break: break-word; font-size: 0.9em;
   }
-  #dictation.active { display: block; }
-  #dictation .label { color: #888; font-size: 0.7em; display: block; margin-bottom: 0.2em; }
+  #sidebar {
+    width: 50%; flex-shrink: 0;
+    overflow-y: auto; padding: 0.4em 0.6em;
+    background: #1a1a1a; border-left: 1px solid #2d2d2d;
+    font-size: 0.78em;
+  }
+  .cmd-row { display: flex; gap: 0.4em; padding: 0.14em 0; align-items: baseline; }
+  .cmd-phrases { color: #ccc; flex: 0 0 auto; max-width: 10em; word-break: break-word; }
+  .cmd-arrow   { color: #555; flex-shrink: 0; }
+  .cmd-detail  { color: #888; word-break: break-word; }
+  .cmd-template {
+    color: #7a9; font-style: italic;
+    padding: 0.2em 0; border-bottom: 1px solid #2a2a2a; margin-bottom: 0.3em;
+  }
+  .cmd-global-header {
+    color: #555; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em;
+    padding: 0.5em 0 0.2em; margin-top: 0.4em; border-top: 1px solid #2a2a2a;
+  }
+  .cmd-global { color: #666; padding: 0.1em 0; }
 </style>
 </head>
 <body>
-<div class="status" id="status">connecting...</div>
-<div id="mode-indicator">● PASSIVE</div>
-<div id="commands-panel"></div>
-<div id="dictation"><span class="label">about to type:</span><span id="dictation-text"></span></div>
-<div id="log"></div>
+<div id="top-bar">
+  <div class="status" id="status">connecting...</div>
+  <div id="mode-indicator">● PASSIVE</div>
+</div>
+<div id="main">
+  <div id="log-panel"></div>
+  <div id="sidebar"></div>
+</div>
 <script>
-  const logEl = document.getElementById('log');
+  const logEl = document.getElementById('log-panel');
   const statusEl = document.getElementById('status');
   const modeEl = document.getElementById('mode-indicator');
-  const cmdPanel = document.getElementById('commands-panel');
-  const dictationEl = document.getElementById('dictation');
-  const dictationTextEl = document.getElementById('dictation-text');
+  const cmdPanel = document.getElementById('sidebar');
 
   const MODE_LABELS = { cosmos: '✦ COSMOS', pilot: '◈ PILOT', draft: '✎ DRAFT', chisel: '⌿ CHISEL' };
 
@@ -82,10 +97,8 @@ PAGE = """<!DOCTYPE html>
     cmdPanel.innerHTML = '';
     const templates = state.templates || [];
     const commands  = state.commands  || [];
-    if (!templates.length && !commands.length) {
-      cmdPanel.classList.remove('active');
-      return;
-    }
+    const globals   = state.global_commands || [];
+
     templates.forEach(t => {
       const row = document.createElement('div');
       row.className = 'cmd-row cmd-template';
@@ -102,7 +115,30 @@ PAGE = """<!DOCTYPE html>
         `<span class="cmd-detail">${detail}</span>`;
       cmdPanel.appendChild(row);
     });
-    cmdPanel.classList.add('active');
+
+    if (state.buffer) {
+      const header = document.createElement('div');
+      header.className = 'cmd-global-header';
+      header.textContent = 'note buffer';
+      cmdPanel.appendChild(header);
+      const buf = document.createElement('div');
+      buf.style.cssText = 'color:#aaa; white-space:pre-wrap; word-break:break-word; padding:0.2em 0;';
+      buf.textContent = state.buffer;
+      cmdPanel.appendChild(buf);
+    }
+
+    if (globals.length) {
+      const header = document.createElement('div');
+      header.className = 'cmd-global-header';
+      header.textContent = 'always';
+      cmdPanel.appendChild(header);
+      globals.forEach(g => {
+        const row = document.createElement('div');
+        row.className = 'cmd-global';
+        row.textContent = g;
+        cmdPanel.appendChild(row);
+      });
+    }
   }
 
   async function pollMode() {
@@ -112,7 +148,7 @@ PAGE = """<!DOCTYPE html>
       const m = state.mode;
       modeEl.className = m || '';
       modeEl.textContent = m ? MODE_LABELS[m] || m.toUpperCase() : '● PASSIVE';
-      renderCommands(m ? state : {});
+      renderCommands(state);
     } catch (e) { /* ignore */ }
     setTimeout(pollMode, 400);
   }
@@ -126,29 +162,17 @@ PAGE = """<!DOCTYPE html>
       es.close();
       setTimeout(connect, 1000);
     };
+    es.addEventListener('restart', () => {
+      statusEl.textContent = 'pipeline restarted, reloading...';
+      setTimeout(() => location.reload(), 800);
+    });
     es.onmessage = (e) => {
       logEl.textContent += atob(e.data) + '\\n';
-      window.scrollTo(0, document.body.scrollHeight);
+      logEl.scrollTop = logEl.scrollHeight;
     };
   }
   connect();
 
-  async function pollDictation() {
-    try {
-      const res = await fetch('/dictation');
-      const state = await res.json();
-      if (state.active) {
-        dictationEl.classList.add('active');
-        dictationTextEl.textContent = state.preview;
-      } else {
-        dictationEl.classList.remove('active');
-      }
-    } catch (e) {
-      // ignore transient errors, keep polling
-    }
-    setTimeout(pollDictation, 300);
-  }
-  pollDictation();
 </script>
 </body>
 </html>
@@ -236,7 +260,14 @@ class Handler(BaseHTTPRequestHandler):
 
                 size = os.fstat(f.fileno()).st_size
                 if size < pos:
-                    # File was truncated/recreated; restart from the top.
+                    # File was truncated/recreated (pipeline restarted).
+                    # Tell the browser to reload before we reset, so it picks
+                    # up the fresh log from the top.
+                    try:
+                        self.wfile.write(b"event: restart\ndata: \n\n")
+                        self.wfile.flush()
+                    except OSError:
+                        pass
                     f.close()
                     f = open(LOG_PATH, "r", errors="replace")
                     pos = 0

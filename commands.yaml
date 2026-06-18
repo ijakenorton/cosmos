@@ -1,7 +1,3 @@
-# Legacy wake word - kept during transition while modal system is being validated.
-# Remove once pilot/cosmos/draft modes are confirmed working.
-wake_word: computer
-
 # Commands are organised by mode. Say the mode name to activate it, then
 # speak commands without any prefix. Say "stand down" to exit any mode.
 modes:
@@ -18,6 +14,10 @@ modes:
         action: key
         combo: "super+shift+tab"
 
+      - phrases: ["show workspaces", "workspace overview", "all workspaces"]
+        action: key
+        combo: "super+w"
+
       - phrases: ["workspace down", "next workspace", "workspace next"]
         action: key
         combo: "super+ctrl+down"
@@ -25,6 +25,70 @@ modes:
       - phrases: ["workspace up", "previous workspace", "workspace previous"]
         action: key
         combo: "super+ctrl+up"
+
+      # Numbered workspace switching (super+N) — set these in COSMIC Settings →
+      # Keyboard Shortcuts if they're not already bound.
+      - phrases: ["workspace one", "workspace 1", "go to workspace one"]
+        action: key
+        combo: "super+1"
+
+      - phrases: ["workspace two", "workspace 2", "go to workspace two"]
+        action: key
+        combo: "super+2"
+
+      - phrases: ["workspace three", "workspace 3", "go to workspace three"]
+        action: key
+        combo: "super+3"
+
+      - phrases: ["workspace four", "workspace 4", "go to workspace four"]
+        action: key
+        combo: "super+4"
+
+      - phrases: ["workspace five", "workspace 5", "go to workspace five"]
+        action: key
+        combo: "super+5"
+
+      # Move focused window to a numbered workspace (super+shift+N).
+      - phrases: ["move to workspace one", "move to workspace 1", "send to workspace one", "send to workspace 1", "throw to one"]
+        action: key
+        combo: "super+shift+1"
+
+      - phrases: ["move to workspace two", "move to workspace 2", "send to workspace two", "send to workspace 2", "throw to two"]
+        action: key
+        combo: "super+shift+2"
+
+      - phrases: ["move to workspace three", "move to workspace 3", "send to workspace three", "send to workspace 3", "throw to three"]
+        action: key
+        combo: "super+shift+3"
+
+      - phrases: ["move to workspace four", "move to workspace 4", "send to workspace four", "send to workspace 4", "throw to four"]
+        action: key
+        combo: "super+shift+4"
+
+      - phrases: ["move to workspace five", "move to workspace 5", "send to workspace five", "send to workspace 5", "throw to five"]
+        action: key
+        combo: "super+shift+5"
+
+      # Move window and follow it to the new workspace.
+      - phrases: ["take to workspace one", "take to workspace 1", "follow to one"]
+        action: shell
+        command: "ydotool key super+shift+1 && ydotool key super+1"
+
+      - phrases: ["take to workspace two", "take to workspace 2", "follow to two"]
+        action: shell
+        command: "ydotool key super+shift+2 && ydotool key super+2"
+
+      - phrases: ["take to workspace three", "take to workspace 3", "follow to three"]
+        action: shell
+        command: "ydotool key super+shift+3 && ydotool key super+3"
+
+      - phrases: ["take to workspace four", "take to workspace 4", "follow to four"]
+        action: shell
+        command: "ydotool key super+shift+4 && ydotool key super+4"
+
+      - phrases: ["take to workspace five", "take to workspace 5", "follow to five"]
+        action: shell
+        command: "ydotool key super+shift+5 && ydotool key super+5"
 
       - phrases: ["open terminal", "open a terminal"]
         action: launch
@@ -67,6 +131,35 @@ modes:
       - phrases: ["focus down", "go down"]
         action: key
         combo: "super+down"
+
+
+      - phrases: ["scroll down", "down"]
+        action: scroll_continuous
+        direction: "down"
+
+      - phrases: ["scroll up", "up"]
+        action: scroll_continuous
+        direction: "up"
+
+      - phrases: ["next tab", "tab right"]
+        action: key
+        combo: "ctrl+tab"
+
+      - phrases: ["previous tab", "last tab", "tab left"]
+        action: key
+        combo: "ctrl+shift+tab"
+
+      - phrases: ["close tab", "shut tab"]
+        action: key
+        combo: "ctrl+w"
+
+      - phrases: ["top", "go to top", "scroll to top"]
+        action: key
+        combo: "ctrl+home"
+
+      - phrases: ["bottom", "go to bottom", "scroll to bottom"]
+        action: key
+        combo: "ctrl+end"
 
   # Neovim editor mode. Voice control sends keystrokes directly to the
   # most recently opened nvim instance via its RPC socket.
@@ -132,14 +225,38 @@ modes:
 
       # Confirm a picker selection (Telescope, vim.ui.select, etc.) without
       # pressing Enter manually.
-      - phrases: ["confirm", "open it", "go in", "select that"]
+      - phrases: ["confirm", "open it", "go in", "select that", "enter", "accept", "yes", "pick that", "choose that"]
         action: nvim_send
         keys: "<CR>"
 
       # Oil.nvim file browser — opens in current buffer's directory.
-      - phrases: ["file tree", "open tree", "open files", "browse files"]
+      - phrases: ["file tree", "open tree", "open files", "browse files", "browse"]
         action: nvim_send
         keys: "<Esc>:Oil<CR>"
+
+      - phrases: ["scroll down", "half page down"]
+        action: nvim_send
+        keys: "<C-d>"
+
+      - phrases: ["scroll up", "half page up"]
+        action: nvim_send
+        keys: "<C-u>"
+
+      - phrases: ["page down", "full page down"]
+        action: nvim_send
+        keys: "<C-f>"
+
+      - phrases: ["page up", "full page up"]
+        action: nvim_send
+        keys: "<C-b>"
+
+      - phrases: ["new file", "new buffer"]
+        action: nvim_send
+        keys: "<Esc>:enew<CR>"
+
+      - phrases: ["back", "back directory", "go up", "parent directory"]
+        action: nvim_send
+        keys: "<Esc>-"
 
       - phrases: ["list commands", "show commands"]
         action: list

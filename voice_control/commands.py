@@ -114,10 +114,15 @@ class ModeRouter:
         for cmd in commands:
             if normalized_text in (ModeRouter._normalize(p) for p in cmd["phrases"]):
                 return cmd
+        # Prefer the longest matching phrase so specific commands beat subsets.
+        # Use word boundaries so "up" doesn't match inside "support" etc.
+        best_cmd, best_len = None, 0
         for cmd in commands:
-            if any(ModeRouter._normalize(p) in normalized_text for p in cmd["phrases"]):
-                return cmd
-        return None
+            for p in cmd["phrases"]:
+                np = ModeRouter._normalize(p)
+                if re.search(r'\b' + re.escape(np) + r'\b', normalized_text) and len(np) > best_len:
+                    best_cmd, best_len = cmd, len(np)
+        return best_cmd
 
     def match_in_mode(self, mode: str, transcript: str):
         """Return the matched command for the given mode, or None."""
