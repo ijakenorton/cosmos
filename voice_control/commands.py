@@ -41,6 +41,49 @@ def parse_number_words(text: str):
     return total if found else None
 
 
+SPELL_MAP: dict[str, str] = {
+    # NATO phonetic alphabet
+    "alpha": "a", "bravo": "b", "charlie": "c", "delta": "d",
+    "echo": "e", "foxtrot": "f", "golf": "g", "hotel": "h",
+    "india": "i", "juliet": "j", "kilo": "k", "lima": "l",
+    "mike": "m", "november": "n", "oscar": "o", "papa": "p",
+    "quebec": "q", "romeo": "r", "sierra": "s", "tango": "t",
+    "uniform": "u", "victor": "v", "whiskey": "w", "xray": "x",
+    "x-ray": "x", "yankee": "y", "zulu": "z",
+    # Digit words
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+    "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+    # Common symbols
+    "space": " ", "dash": "-", "hyphen": "-", "underscore": "_",
+    "dot": ".", "period": ".", "at": "@", "slash": "/",
+    "backslash": "\\", "colon": ":", "semicolon": ";",
+    "exclamation": "!", "question": "?", "hash": "#", "tilde": "~",
+}
+
+
+def parse_spell(text: str) -> str:
+    """Map a spell-mode utterance to its character(s).
+
+    Words are matched one at a time against SPELL_MAP. 'capital' / 'caps'
+    before a letter word uppercases it. Unrecognised words are skipped.
+    """
+    words = text.lower().strip().rstrip(".,!?").split()
+    result = []
+    i = 0
+    while i < len(words):
+        if words[i] in ("capital", "caps", "uppercase") and i + 1 < len(words):
+            char = SPELL_MAP.get(words[i + 1])
+            if char:
+                result.append(char.upper())
+                i += 2
+                continue
+        char = SPELL_MAP.get(words[i])
+        if char:
+            result.append(char)
+        i += 1
+    return "".join(result)
+
+
 DICTATION_KEY_PHRASES = {
     "new line": "enter",
     "new paragraph": "enter",
@@ -49,6 +92,8 @@ DICTATION_KEY_PHRASES = {
     "go back": "backspace",
     "backspace": "backspace",
     "delete that": "backspace",
+    "delete word": "ctrl+backspace",
+    "word back": "ctrl+backspace",
     "press tab": "tab",
     "tab key": "tab",
     "press escape": "escape",
@@ -63,6 +108,7 @@ _DICTATION_KEY_PATTERN = re.compile(
 _DICTATION_KEY_LABELS = {
     "enter": "⏎",
     "backspace": "⌫",
+    "ctrl+backspace": "⌫word",
     "tab": "⇥",
     "escape": "Esc",
 }
@@ -95,6 +141,35 @@ def format_dictation_preview(text: str) -> str:
     return " ".join(parts)
 
 
+def render_dictation(text: str) -> str:
+    """WYSIWYG render of dictated text — key phrases applied, not symbolised.
+
+    Unlike format_dictation_preview (which shows [⌫]/[⏎] tokens), this
+    actually applies the mutations: backspace deletes a character, enter
+    inserts a real newline, tab a real tab. Shows what will be typed.
+    """
+    result = ""
+    for segment in parse_dictation(text):
+        if segment["type"] == "text":
+            if result and not result.endswith(("\n", "\t", " ")):
+                result += " "
+            result += segment["value"]
+        else:
+            key = segment["value"]
+            if key == "enter":
+                result += "\n"
+            elif key == "tab":
+                result += "\t"
+            elif key == "backspace":
+                result = result[:-1]
+            elif key == "ctrl+backspace":
+                stripped = result.rstrip()
+                idx = max(stripped.rfind(" "), stripped.rfind("\n"))
+                result = stripped[:idx + 1] if idx >= 0 else ""
+            # escape: no visible effect
+    return result
+
+
 class ModeRouter:
     def __init__(self, config_path="commands.yaml"):
         with open(config_path) as f:
@@ -104,6 +179,8 @@ class ModeRouter:
             name: data.get("commands", [])
             for name, data in config.get("modes", {}).items()
         }
+        # canonical mode name → list of spoken trigger words (from YAML)
+        self.triggers: dict[str, list[str]] = config.get("mode_triggers", {})
 
     @staticmethod
     def _normalize(text: str) -> str:
@@ -159,7 +236,9 @@ class ModeRouter:
     def print_commands(self):
         print("Modes:")
         for mode_name, commands in self.modes.items():
-            print(f"\n  [{mode_name}] — say '{mode_name}' to activate, 'dismiss' to exit")
+            words = self.triggers.get(mode_name, [mode_name])
+            say = " / ".join(f"'{w}'" for w in words)
+            print(f"\n  [{mode_name}] — say {say} to activate, 'dismiss' to exit")
             if mode_name == "chisel":
                 print("    'line <N>' / 'go to line <N>' -> jump to line number")
                 print("    'search for <word>'           -> /word forward search")

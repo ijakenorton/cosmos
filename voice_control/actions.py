@@ -7,6 +7,54 @@ import threading
 
 from evdev import UInput, ecodes
 
+# ---------------------------------------------------------------------------
+# Key / modifier lookup tables
+# ---------------------------------------------------------------------------
+
+_KEY_MAP = {
+    # special keys
+    "enter": ecodes.KEY_ENTER,
+    "return": ecodes.KEY_ENTER,
+    "space": ecodes.KEY_SPACE,
+    "escape": ecodes.KEY_ESC,
+    "esc": ecodes.KEY_ESC,
+    "tab": ecodes.KEY_TAB,
+    "backspace": ecodes.KEY_BACKSPACE,
+    "delete": ecodes.KEY_DELETE,
+    "up": ecodes.KEY_UP,
+    "down": ecodes.KEY_DOWN,
+    "left": ecodes.KEY_LEFT,
+    "right": ecodes.KEY_RIGHT,
+    "prior": ecodes.KEY_PAGEUP,
+    "next": ecodes.KEY_PAGEDOWN,
+    "home": ecodes.KEY_HOME,
+    "end": ecodes.KEY_END,
+    # letters
+    **{c: getattr(ecodes, f"KEY_{c.upper()}") for c in "abcdefghijklmnopqrstuvwxyz"},
+    # digits
+    **{str(d): getattr(ecodes, f"KEY_{d}") for d in range(10)},
+}
+
+_MOD_MAP = {
+    "ctrl": ecodes.KEY_LEFTCTRL,
+    "control": ecodes.KEY_LEFTCTRL,
+    "shift": ecodes.KEY_LEFTSHIFT,
+    "super": ecodes.KEY_LEFTMETA,
+    "meta": ecodes.KEY_LEFTMETA,
+    "alt": ecodes.KEY_LEFTALT,
+}
+
+# ---------------------------------------------------------------------------
+# Persistent virtual devices
+# ---------------------------------------------------------------------------
+
+_KBD_CAPS = list(set(_KEY_MAP.values()) | set(_MOD_MAP.values()))
+
+_kbd_ui = UInput(
+    {ecodes.EV_KEY: _KBD_CAPS},
+    name="voice-keyboard",
+)
+
 # Persistent virtual pointer device for scroll wheel events.
 # REL_WHEEL events are routed by the compositor to the window under the
 # cursor (not the keyboard-focused window), so scroll goes wherever the
@@ -20,6 +68,40 @@ _scroll_ui = UInput(
 _scroll_stop = threading.Event()
 _scroll_thread: threading.Thread | None = None
 
+
+# ---------------------------------------------------------------------------
+# Key combo dispatch
+# ---------------------------------------------------------------------------
+
+def _send_key_combo(combo: str) -> None:
+    parts = combo.lower().split("+")
+    mods = []
+    for part in parts[:-1]:
+        code = _MOD_MAP.get(part)
+        if code is None:
+            print(f"key: unknown modifier {part!r} in {combo!r}")
+            return
+        mods.append(code)
+
+    last = parts[-1]
+    key = _KEY_MAP.get(last) or _MOD_MAP.get(last)
+    if key is None:
+        print(f"key: unknown key {last!r} in {combo!r}")
+        return
+
+    for mod in mods:
+        _kbd_ui.write(ecodes.EV_KEY, mod, 1)
+    _kbd_ui.write(ecodes.EV_KEY, key, 1)
+    _kbd_ui.syn()
+    _kbd_ui.write(ecodes.EV_KEY, key, 0)
+    for mod in reversed(mods):
+        _kbd_ui.write(ecodes.EV_KEY, mod, 0)
+    _kbd_ui.syn()
+
+
+# ---------------------------------------------------------------------------
+# Scroll helpers
+# ---------------------------------------------------------------------------
 
 def start_continuous_scroll(direction: str, interval: float = 0.08) -> None:
     global _scroll_thread
@@ -48,6 +130,10 @@ def is_scrolling() -> bool:
     return _scroll_thread is not None and _scroll_thread.is_alive()
 
 
+# ---------------------------------------------------------------------------
+# Nvim helpers
+# ---------------------------------------------------------------------------
+
 def find_nvim_socket():
     """Return the most recently created nvim socket, or None."""
     pattern = f"/run/user/{os.getuid()}/nvim.*.0"
@@ -57,11 +143,15 @@ def find_nvim_socket():
     return max(sockets, key=os.path.getctime)
 
 
+# ---------------------------------------------------------------------------
+# Main dispatch
+# ---------------------------------------------------------------------------
+
 def execute(command: dict) -> None:
     action = command["action"]
 
     if action == "key":
-        subprocess.run(["ydotool", "key", command["combo"]], check=False)
+        _send_key_combo(command["combo"])
     elif action == "launch":
         subprocess.Popen(command["command"])
     elif action == "type":
@@ -79,7 +169,7 @@ def execute(command: dict) -> None:
                         check=False,
                     )
             elif segment["type"] == "key":
-                subprocess.run(["ydotool", "key", segment["value"]], check=False)
+                _send_key_combo(segment["value"])
     elif action == "scroll":
         direction = 1 if command.get("direction") == "up" else -1
         amount = command.get("amount", 5)

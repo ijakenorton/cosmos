@@ -1,5 +1,17 @@
 # Commands are organised by mode. Say the mode name to activate it, then
-# speak commands without any prefix. Say "stand down" to exit any mode.
+# speak commands without any prefix. Say "dismiss" to exit any mode.
+#
+# mode_triggers: maps canonical mode name → spoken words that activate it.
+# Multiple triggers let you tune for accent/preference. "note" is special-cased
+# in code (must be the utterance alone) so it is omitted here.
+mode_triggers:
+  cosmos: [cosmos]
+  pilot:  [pilot]
+  draft:  [draft]
+  chisel: [chisel, edit]
+  raw:    [stroke]
+  spell:  [spell]
+
 modes:
   cosmos:
     commands:
@@ -90,9 +102,44 @@ modes:
         action: shell
         command: "ydotool key super+shift+5 && ydotool key super+5"
 
+      # Monitor / display focus. COSMIC distinguishes outputs by direction
+      # (spatial layout), not number — "monitor 2" = whichever direction it
+      # sits in. Defaults: Super+Alt+<dir> focus, Super+Shift+Alt+<dir> move.
+      - phrases: ["display left", "monitor left", "screen left"]
+        action: key
+        combo: "super+alt+left"
+
+      - phrases: ["display right", "monitor right", "screen right", "next monitor", "other monitor", "other display", "next display"]
+        action: key
+        combo: "super+alt+right"
+
+      - phrases: ["display up", "monitor up", "screen up"]
+        action: key
+        combo: "super+alt+up"
+
+      - phrases: ["display down", "monitor down", "screen down"]
+        action: key
+        combo: "super+alt+down"
+
+      - phrases: ["move to display left", "send to monitor left", "throw to display left"]
+        action: key
+        combo: "super+shift+alt+left"
+
+      - phrases: ["move to display right", "send to monitor right", "throw to display right", "move to other monitor", "move to next monitor"]
+        action: key
+        combo: "super+shift+alt+right"
+
       - phrases: ["open terminal", "open a terminal"]
         action: launch
         command: ["cosmic-term"]
+
+      - phrases: ["open files", "file explorer", "open file explorer", "files"]
+        action: launch
+        command: ["cosmic-files"]
+
+      - phrases: ["show voice log", "open voice log", "voice log"]
+        action: launch
+        command: ["google-chrome", "--app=http://127.0.0.1:8765"]
 
       - phrases: ["open browser", "open the browser"]
         action: key
@@ -257,6 +304,101 @@ modes:
       - phrases: ["back", "back directory", "go up", "parent directory"]
         action: nvim_send
         keys: "<Esc>-"
+
+      - phrases: ["list commands", "show commands"]
+        action: list
+
+  # Raw key-press mode. Say "stroke" or "press" to activate.
+  # Injects individual keystrokes — no accumulation, no timeout.
+  raw:
+    commands:
+      - phrases: ["enter", "press enter", "return", "confirm"]
+        action: key
+        combo: "enter"
+
+      - phrases: ["space", "press space", "space bar"]
+        action: key
+        combo: "space"
+
+      - phrases: ["escape", "press escape"]
+        action: key
+        combo: "Escape"
+
+      - phrases: ["tab", "press tab", "next field"]
+        action: key
+        combo: "Tab"
+
+      - phrases: ["back tab", "previous field", "shift tab"]
+        action: key
+        combo: "shift+Tab"
+
+      - phrases: ["backspace", "delete back", "go back"]
+        action: key
+        combo: "BackSpace"
+
+      - phrases: ["delete", "forward delete"]
+        action: key
+        combo: "Delete"
+
+      - phrases: ["up", "arrow up"]
+        action: key
+        combo: "Up"
+
+      - phrases: ["down", "arrow down"]
+        action: key
+        combo: "Down"
+
+      - phrases: ["left", "arrow left"]
+        action: key
+        combo: "Left"
+
+      - phrases: ["right", "arrow right"]
+        action: key
+        combo: "Right"
+
+      - phrases: ["page up"]
+        action: key
+        combo: "Prior"
+
+      - phrases: ["page down"]
+        action: key
+        combo: "Next"
+
+      - phrases: ["home", "start of line"]
+        action: key
+        combo: "Home"
+
+      - phrases: ["end", "end of line"]
+        action: key
+        combo: "End"
+
+      - phrases: ["paste", "paste that", "paste it"]
+        action: key
+        combo: "ctrl+v"
+
+      - phrases: ["copy", "copy that"]
+        action: key
+        combo: "ctrl+c"
+
+      - phrases: ["cut", "cut that"]
+        action: key
+        combo: "ctrl+x"
+
+      - phrases: ["undo"]
+        action: key
+        combo: "ctrl+z"
+
+      - phrases: ["redo"]
+        action: key
+        combo: "ctrl+shift+z"
+
+      - phrases: ["select all"]
+        action: key
+        combo: "ctrl+a"
+
+      - phrases: ["find", "search", "open find"]
+        action: key
+        combo: "ctrl+f"
 
       - phrases: ["list commands", "show commands"]
         action: list

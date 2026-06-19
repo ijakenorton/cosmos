@@ -1,81 +1,118 @@
 # Voice control — status
 
 ## What works
-- Always-listening pipeline: mic -> Silero VAD -> faster-whisper (small.en, CUDA) -> command matcher -> ydotool/subprocess.
-- **Modal system** (new): say a mode word to activate it, then speak commands without
-  any prefix. Say "stand down" to exit any mode back to passive.
-  - `cosmos` — OS/system commands: window/workspace switching, app launching, lock, restart
-  - `pilot`  — Navigation: window focus (left/right/up/down). Thin for now, expand later.
-  - `draft`  — Dictation: every segment accumulated into a buffer.
-                "stand down" commits the buffer (types it) and exits.
-                "scratch that" discards the buffer and exits.
-                Key phrases (new line/go back/etc.) still work inside draft.
-  - Modes auto-expire after 30s of silence (next utterance after the timeout finds it passive).
-  - Web viewer (http://127.0.0.1:8765) shows a coloured mode indicator (passive/cosmos/pilot/draft).
-- **Legacy (transition period)**: "computer <command>" still works from passive, including
-  "computer type <text>" (which now enters draft mode rather than its own dictation state).
-  Remove the `wake_word` field from `commands.yaml` once modes are confirmed.
-- "computer restart" / "reload" / "rebuild and restart" runs `restart.sh` (works in cosmos mode
-  as "restart", or via legacy prefix). Note: `restart.sh` uses `setsid` so the new process is
-  detached — it keeps logging to `voice_control.log` but Ctrl+C won't stop it; say "restart"
-  in cosmos mode or `pkill -f "venv/bin/python -u main.py"` to stop it.
 
-## Key fixes / gotchas found along the way
-- `ydotool key` syntax for this version (0.1.8) is a single `mod+mod+key` argument, e.g.
-  `ydotool key super+tab` — NOT the `:1`/`:0` press/release token sequence used by other
-  ydotool docs/versions.
-- `ydotool type` with the default 12ms key-delay drops/doubles characters (esp. spaces,
-  capitals). **`--key-delay 50` fixed it** — confirmed working for both lowercase and
-  capitalized text. This is set in `voice_control/actions.py`.
-- ctranslate2/faster-whisper needs CUDA 12 cublas/cudnn, but `pip install torch` pulled
-  CUDA 13 libs. Fixed by also `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12` and
-  setting `LD_LIBRARY_PATH` to those dirs — done in `run.sh`.
-- Ubuntu splits `ydotool` (CLI) and `ydotoold` (daemon) into separate apt packages; both
-  needed. `setup.sh` installs both, sets up the uinput udev rule, adds user to `input`
-  group, and creates/enables the `ydotoold` user systemd service.
+### Core pipeline
+Always-listening: mic → Silero VAD → faster-whisper (small.en, CUDA, ~100-300ms) → command matcher → ydotool/subprocess/nvim RPC.
 
-## Running it
-- `./run.sh` — runs the pipeline and also tees output to `voice_control.log` (so logs can
-  be read from a file instead of copy-pasted).
-- One-time system setup (if not already done): `sudo ./setup.sh`, then log out/in.
-- `./webview.sh` — starts a small stdlib-only web server at http://127.0.0.1:8765 that
-  live-streams `voice_control.log` (via SSE) to a browser page. Run this once, separately
-  from `run.sh`/`restart.sh`, and leave the tab open — it survives "computer restart"
-  (which only kills/restarts `main.py`), so you always have a window showing what the
-  pipeline is hearing/doing even after a detached restart. Handles log truncation when
-  the pipeline restarts.
-  - The page also shows a sticky "about to type:" preview box while in dictation mode,
-    polling `/dictation` every 300ms. `main.py` writes the current dictation buffer to
-    `dictation_state.json` on every segment; key phrases (new line/go back/etc.) are
-    rendered as symbols (⏎/⌫/⇥/Esc) in the preview.
-- `./stop.sh` — kills *all* running instances of both `main.py` and `webview.py`
-  (handles duplicates from leftover/crashed runs).
-- `./restart_all.sh` — runs `stop.sh`, then starts fresh detached instances of both
-  `run.sh` and `webview.sh`. Use this for a full clean restart of everything (vs.
-  "computer restart", which only restarts the pipeline and leaves the viewer running).
+### Modal system
+Say a trigger word to activate a mode, say **"dismiss"** / "release" / "disengage" to return to passive.
 
-## Known issues / ideas for next steps
-- Typed dictation output interleaves visually with `run.sh`'s own log lines if the
-  terminal running `run.sh` has focus. Use the web viewer instead.
-- Draft mode preview shows the finalized buffer-so-far, not live partial transcription
-  while speaking mid-segment — streaming would need partial Whisper results.
-- Mode trigger words ("pilot", "cosmos", "draft") are detected anywhere in the transcript
-  with word-boundary matching. If those words appear naturally in speech in an unintended
-  context they could accidentally switch mode — tune trigger words in `_MODE_PATTERNS`
-  in `main.py` if this becomes a problem.
-- Pilot mode is thin (focus left/right/up/down only). Obvious extensions: scroll,
-  page up/down, tab switching, cursor movement by line/word.
-- cosmos and pilot modes don't have a "list commands" equivalent yet — "stand down" then
-  say "cosmos" again and it just goes back to cosmos mode; need to add "list" action.
-  Actually "list commands" IS in cosmos commands, so "list commands" in cosmos mode works.
-- Not yet running as a systemd service / autostart.
-- Legacy "computer" wake word still present — remove `wake_word` from `commands.yaml`
-  once modal system is confirmed working.
+Mode trigger words are configured in `commands.yaml` under `mode_triggers` (not hardcoded) — add aliases per preference/accent without touching Python.
 
-## Next: voice-driven file editing/navigation
-Jake wants to research how to extend this toward editing and navigating files by voice
-(e.g. commands for moving around in an editor, selecting text, running editor commands) —
-not yet started. Likely builds on the existing `key`/`shell` command actions in
-`commands.yaml` plus the new dictation key-phrase mechanism, but may need a distinct
-"command mode" vs. "dictation mode" (see point above) to avoid ambiguity between
-spoken text and spoken editor commands.
+| Canonical | Triggers | Timeout | Purpose |
+|-----------|----------|---------|---------|
+| `cosmos` | cosmos | 30s | OS/system: windows, workspaces, apps, lock, restart |
+| `pilot` | pilot | 30s | Navigation: window focus, scroll, tabs |
+| `draft` | draft | never | Dictation — accumulate buffer → type or clipboard |
+| `chisel` | chisel, edit | never | Neovim editor via RPC socket |
+| `raw` | stroke | 30s | Raw key presses: enter, arrows, paste, undo, find… |
+| `spell` | spell | never | NATO phonetic spelling → characters |
+| `note` | note (alone) | never | Multi-segment note saved to todos |
+
+### Draft mode details
+- Segments accumulate into a buffer shown in the sidebar.
+- **"dismiss"** — types buffer via ydotool, exits.
+- **"copy"** — snapshots current buffer to clipboard, **stays in draft** (non-destructive — can keep speaking).
+- **"scratch that"** — discards buffer, exits.
+- **"scratch last"** — removes last segment, stays in draft.
+- Key phrases inline: "new line" → Enter, "go back"/"backspace" → Backspace, "delete word"/"word back" → ctrl+Backspace (word delete), "press tab" → Tab, "press escape" → Escape.
+- The overlay/webview show a **WYSIWYG render** of the buffer (`render_dictation` in `commands.py`): deletes actually remove chars, "new line" is a real line break — not symbol tokens.
+
+### Spell mode details
+- Say "spell" to activate.
+- Speak NATO words: alpha→a, bravo→b, charlie→c … zulu→z.
+- "capital alpha" → A (uppercase prefix).
+- Numbers: zero–nine. Symbols: dot, dash, underscore, at, space, slash, colon, etc.
+- "dismiss" types the spelled buffer; "copy" snapshots to clipboard (non-destructive); "scratch last" removes last character group.
+
+### Raw mode details
+- Say "stroke" to activate ("press" was removed — too common in natural speech).
+- Commands: enter, space, escape, tab, back tab, backspace, delete, arrow keys, page up/down, home, end, paste (ctrl+v), copy (ctrl+c), cut (ctrl+x), undo (ctrl+z), redo (ctrl+shift+z), select all (ctrl+a), find (ctrl+f).
+- Times out after 30s.
+
+### Note system
+Two tiers, both write to `general/todos` (permanent) and `general/inbox` (temporary Claude queue):
+- **Quick**: "note/jot/remember \<text\>" — single utterance, works from any mode except draft/spell/note.
+- **Mode**: say "note" alone → accumulates segments → "dismiss" saves → exits.
+
+`UserPromptSubmit` hook (`general/inbox_hook.sh`) injects inbox into Claude context on every message, then clears it.
+
+### Cosmos commands of note
+- "show voice log" — opens webview (http://127.0.0.1:8765) in Chrome app mode (no browser chrome).
+- "open files" / "file explorer" — launches cosmic-files.
+- "open terminal" — launches cosmic-term.
+- "open browser" — super+b.
+- Full workspace switching, move-window-to-workspace, move-and-follow-window.
+- **Monitor/display focus**: "display left/right/up/down", "next monitor", "other monitor" → `super+alt+<dir>` (COSMIC's built-in SwitchOutput). "move to display right" etc. → `super+shift+alt+<dir>` (MoveToOutput). COSMIC distinguishes outputs by direction, not number.
+- "restart" — runs `restart.sh` (setsid-detached, only restarts pipeline, not webview).
+
+### Commands overlay toggle (global)
+- "show commands" / "list commands" → reveal the commands overlay; "hide commands" → dismiss; "toggle commands" → flip.
+- State persists across mode changes (module-level `_commands_visible` in `main.py`, written into `mode_state.json`).
+
+### Webview (http://127.0.0.1:8765)
+Two-column, full-viewport-height layout:
+- **Top bar**: mode indicator + dictation preview, never scrolls.
+- **Left** (flex:1): live log stream via SSE, scrolls independently.
+- **Right** (300px sidebar): commands for current mode, templates, global commands, buffer (draft/spell/note).
+Polls `/mode` every 400ms. Detects log truncation on pipeline restart, sends reload event.
+
+### On-screen overlays (Wayland layer-shell)
+Native always-on-top widgets that don't need the browser. Each is a small
+stdlib + Cairo + `gtk-layer-shell` script using the **system** `python3` (the
+`gi`/`GtkLayerShell` bindings live in dist-packages, not the venv). All poll a
+JSON state file in a background thread and push updates via `GLib.idle_add`.
+
+| Script | Anchor | Reads | Shows |
+|--------|--------|-------|-------|
+| `mode_indicator.py` | top-right | `mode_state.json` | coloured mode pill (PASSIVE/DRAFT/…) |
+| `buffer_overlay.py` | top-center | `dictation_state.json` | live speech buffer; last segment highlighted |
+| `commands_overlay.py` | right edge | `mode_state.json` | command list for current mode (toggled by voice) |
+| `last_heard_overlay.py` | bottom-center | `last_heard.json` | last transcription + interpretation, fades after 6s |
+
+- Launched together by `./overlays.sh` (kills + restarts all four). Wired into
+  `restart_all.sh` (start) and `stop.sh` (kill).
+- `buffer_overlay` works for draft/spell/note. Spell is rendered literally
+  (`apply_keys=False`, no-space join) so spelled "t a b" stays "tab".
+- The buffer highlight = the chars the most recent segment added; computed in
+  `write_dictation_state` via common-prefix against the everything-but-last
+  render, so word/char deletes correctly show an empty highlight.
+
+## Key gotchas
+- **Key presses now use evdev `UInput`, not ydotool** (`_send_key_combo` in `actions.py`). ydotool's `key` action sent X11/XKB key *names* (e.g. `Return`) which aren't valid evdev names and silently fell through to typing 'r'. `_send_key_combo` parses `mod+mod+key` strings against `_KEY_MAP`/`_MOD_MAP` (lowercase: `enter`, `backspace`, `space`, arrows, ctrl/shift/super/alt) and writes real evdev events. `combo` values in `commands.yaml` are case-insensitive. `ydotool type` is still used for free text (works fine).
+- **gtk-layer-shell**: overlays need `libgtk-layer-shell0` + `gir1.2-gtklayershell-0.1` (apt). Wayland-only (needs `wlr-layer-shell`); COSMIC supports it. Runs on system `python3`, not the venv.
+- **ydotool key syntax** (v0.1.8): single `mod+mod+key` arg — `ydotool key super+tab`. NOT the `:1`/`:0` token sequence used in older docs. (Still relevant for any remaining shell-action `ydotool key` calls.)
+- **ydotool type char-doubling**: default 12ms key-delay drops/doubles chars. Fixed with `--key-delay 50` in `actions.py`. **Do not remove.**
+- **CUDA libs**: faster-whisper needs CUDA 12; `pip install torch` pulls CUDA 13. Fixed with `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12` + `LD_LIBRARY_PATH` in `run.sh`.
+- **ydotool packages**: Ubuntu splits into `ydotool` (CLI) + `ydotoold` (daemon) — both needed. `setup.sh` handles install + udev rule + systemd service.
+- **Mode trigger words**: word-boundary regex, case-insensitive. "cosmos"/"pilot"/etc. in natural speech could accidentally activate modes — tune `mode_triggers` in `commands.yaml` if needed.
+
+## Running
+```bash
+./run.sh           # start pipeline (tees to voice_control.log)
+./webview.sh       # start log viewer (leave running, survives pipeline restarts)
+./overlays.sh      # start/restart the 4 layer-shell overlays (system python3)
+./restart_all.sh   # stop everything, start fresh pipeline + webview + overlays (detached)
+./stop.sh          # kill pipeline, webview, and all overlays
+```
+Prefer `./restart_all.sh` for a clean restart — launching `overlays.sh` piecemeal
+mid-session has been flaky.
+
+## Known issues / next steps
+- Draft/spell mode preview shows finalized buffer-so-far; no live partial transcription mid-segment (would need streaming Whisper).
+- Pilot mode is thin (focus L/R/U/D, scroll, tabs). Obvious extensions: cursor movement by word/line.
+- **Required-input commands** (TODO): e.g. "go to line" in chisel should prompt/wait for a number rather than needing it in one phrase.
+- **Standby/activate mode** (TODO, requested 2026-06-19): a "deactivate" state that keeps listening but ignores all command/mode triggers until "activate" is said — a sleep word, distinct from passive (which still matches triggers).
+- Autostart blocked by mic setup: the current mic needs EasyEffects running, so a systemd autostart of the pipeline won't work until EasyEffects is also auto-started.
+- Overlays are spike-quality (Cairo toy-font rendering, a bit ugly). Fine for now; could move to Pango/real applet later.

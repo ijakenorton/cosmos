@@ -1,1 +1,1 @@
-{"mode": null, "commands": [], "templates": [], "global_commands": ["note <text>  \u2192  quick note to todos", "note (alone) \u2192  note mode (multi-segment, dismiss to save)"]}
+{"mode": null, "commands": [], "templates": [], "global_commands": ["note <text>  \u2192  quick note to todos", "note (alone) \u2192  note mode (multi-segment, dismiss to save)"], "commands_visible": true}

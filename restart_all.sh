@@ -11,3 +11,4 @@ setsid nohup ./run.sh </dev/null >/dev/null 2>&1 &
 disown
 setsid nohup ./webview.sh </dev/null >webview.log 2>&1 &
 disown
+./overlays.sh

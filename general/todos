@@ -43,3 +43,9 @@ DONE: Commands in separate sidebar column (no longer scrolls away with log).
 [2026-06-18] This does make me wonder if I could get away if I need YDU tool at all. or if we can just use this. Python utility instead or is the is the sum limitations to the Python utility
 [2026-06-18] So it looks like in this message somehow we ended up in... in caps lock, I have no idea how that happened
 [2026-06-18] Maybe instead of it being called paste, it should be called. copy. Um. And then when you actually want to, you know. taste your buffer. you would say paste
+[2026-06-19] The rendering of the draft mode. Um. no longer shows that Uline is being recognized as a... Um. as the key code instead of the... the words
+[2026-06-19] I've had an idea in terms of the... copy thing. where I think copy should be none. Well. non-destructive to the current note. so it shouldn't stop what is being accumulated. This is kind of a bit of a hack, but it means that you can use the word copy in the draft Um. without. Uh... without stopping what you're currently trying to write. And then the only way to actually end it  is with one of the ending words
+[2026-06-19] Um. I have noticed that I need to only use... stroke. as the way to enter roll mode as press is just way too common of a word. Also. even though you've just changed it. I wonder if this functionality would be better. taken care of by the Python EV. tool, whatever it's called, something like that. How's that? is what we've been using for some of the more raw key presses
+[2026-06-19] need a way of switching from monitor one to monitor two or however that is. described within. Um... Oh. I'm not sure anything. within cosmic. Uhhh... Huh
+[2026-06-19] when you change the font
+[2026-06-19] I need a mode. like deactivate and then activate. that is still listening. Um. but won't. anything. command oriented until... you know, activate is turned on
