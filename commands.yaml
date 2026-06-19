@@ -159,7 +159,7 @@ modes:
 
       - phrases: ["restart", "restart voice control", "rebuild and restart", "reload"]
         action: shell
-        command: "/home/jakenorton/personal/voice_control/restart.sh"
+        command: "./restart.sh"
 
   pilot:
     commands:
